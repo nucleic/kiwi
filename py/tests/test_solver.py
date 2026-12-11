@@ -285,6 +285,32 @@ def test_unsatisfiable_inequality_leaves_solver_unchanged() -> None:
     assert (x.value(), y.value()) == pytest.approx((2, 0))
 
 
+def test_unsatisfiable_equality_leaves_solver_unchanged() -> None:
+    """Test that a failed artificial variable add leaves the solver as it was."""
+    s = Solver()
+    x = Variable("x")
+    y = Variable("y")
+
+    s.addConstraint((x == 0) | "weak")
+    s.addConstraint((y == 0) | "medium")
+    s.addConstraint(x + y >= 10)
+    s.updateVariables()
+    assert (x.value(), y.value()) == pytest.approx((10, 0))
+
+    fixed_sum = x + y == 4
+    with pytest.raises(UnsatisfiableConstraint) as e:
+        s.addConstraint(fixed_sum)
+    assert e.value.constraint is fixed_sum
+    assert not s.hasConstraint(fixed_sum)
+    s.updateVariables()
+    assert (x.value(), y.value()) == pytest.approx((10, 0))
+
+    s.addEditVariable(x, "strong")
+    s.suggestValue(x, 20)
+    s.updateVariables()
+    assert (x.value(), y.value()) == pytest.approx((20, 0))
+
+
 def test_managing_constraints() -> None:
     """Test adding/removing constraints."""
     s = Solver()
