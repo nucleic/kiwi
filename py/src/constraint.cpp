@@ -46,8 +46,8 @@ Constraint_new(PyTypeObject *type, PyObject *args, PyObject *kwargs)
         return 0;
 
     ACQUIRE_GLOBAL_LOCK();
-    kiwi::Expression expr(convert_to_kiwi_expression(cn->expression));
-    new (&cn->constraint) kiwi::Constraint(expr, op, strength);
+    new (&cn->constraint) kiwi::Constraint(
+        convert_to_kiwi_expression(cn->expression), op, strength);
     RELEASE_GLOBAL_LOCK();
 
     return pycn.release();
