@@ -504,3 +504,35 @@ TEST(SolverTest, OverruledInequality) {
     EXPECT_NEAR(y.value(), 0, 1e-6);
     EXPECT_TRUE(wanted.violated());
 }
+
+// Adding these rows drives the dual optimization into a tableau where every row it can
+// pivot on is degenerate: each candidate entering symbol has a zero ratio, so no pivot
+// changes the objective. Taking the leaving row from the end of the infeasible list let
+// the same pivots repeat forever, so addConstraint never returned and the infeasible
+// list grew without bound.
+TEST(SolverTest, DegenerateDualPivots) {
+    Solver s;
+    std::vector<Variable> v;
+    for (int i = 0; i < 9; ++i)
+        v.push_back(Variable("v" + std::to_string(i)));
+
+    Constraint floorOfV3 = v[3] + 1 >= 0;
+    Constraint capOnV8 = -3 * v[4] + v[7] + v[8] - 2 * v[6] - 8 <= 0;
+
+    s.addConstraint((v[4] + 4 * v[8] - v[1] + 1 == 0) | strength::medium);
+    s.addConstraint((v[0] - v[3] + 1 == 0) | strength::strong);
+    s.addConstraint((-2 * v[6] - 6 == 0) | strength::medium);
+    s.addConstraint(floorOfV3);
+    s.addConstraint((4 * v[5] - 4 * v[6] + 10 <= 0) | strength::strong);
+    s.addConstraint((v[2] + 4 <= 0) | strength::strong);
+    s.addConstraint((2 * v[7] + v[0] - 1 <= 0) | strength::strong);
+    s.addConstraint((v[0] - v[1] - 1 >= 0) | strength::medium);
+    s.addConstraint(capOnV8);
+    s.addConstraint((v[5] - v[4] + v[2] + 9 == 0) | strength::strong);
+    s.addConstraint((v[8] + v[3] - v[5] <= 0) | strength::medium);
+    s.addConstraint((-v[4] - v[7] + 4 <= 0) | strength::weak);
+    s.updateVariables();
+
+    EXPECT_GE(floorOfV3.expression().value(), -1e-9);
+    EXPECT_LE(capOnV8.expression().value(), 1e-9);
+}
