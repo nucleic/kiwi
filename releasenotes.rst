@@ -11,6 +11,9 @@ Wrappers 1.6.0 | Solver 1.6.0 | unreleased
   DuplicateStay and UnknownStay errors PR #251
 - start an edit variable at its variable's current value instead of zero PR #251
 - add Variable.setValue to the Python wrappers PR #251
+- fall back to Bland's rule in the dual optimization, fixing an addConstraint
+  that never returned when a run of degenerate pivots brought the tableau back
+  to a basis it already held PR #257
 
 Wrappers 1.5.1 | Solver 1.5.1 | 28/08/2026
 ------------------------------------------

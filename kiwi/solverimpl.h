@@ -7,6 +7,7 @@
 |----------------------------------------------------------------------------*/
 #pragma once
 #include <algorithm>
+#include <cstddef>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -757,29 +758,76 @@ private:
 	*/
 	bool dualOptimize( std::vector<Pivot>* pivots )
 	{
+		// Pivoting on the row marked infeasible most recently keeps the
+		// number of pivots low, but nothing bounds it: a pivot whose
+		// entering symbol has a zero ratio leaves the objective where it
+		// is, so a run of them can bring the tableau back to a basis it
+		// already held and repeat the same pivots forever. Once a call
+		// has taken a pivot for every row, fall back to Bland's rule,
+		// which is known to terminate.
+		const std::size_t marked_pivots = m_rows.size();
+		std::size_t taken = 0;
 		while( !m_infeasible_rows.empty() )
 		{
-
-			Symbol leaving( m_infeasible_rows.back() );
-			m_infeasible_rows.pop_back();
-			auto it = m_rows.find( leaving );
-			if( it != m_rows.end() && !nearZero( it->second->constant() ) &&
-				it->second->constant() < 0.0 )
+			auto it = m_rows.end();
+			const bool bland = taken >= marked_pivots;
+			if( bland )
 			{
-				Symbol entering( getDualEnteringSymbol( *it->second ) );
-				if( entering.type() == Symbol::Invalid )
-					return false;
-				// pivot the entering symbol into the basis
-				Row* row = it->second;
-				m_rows.erase( it );
-				row->solveFor( leaving, entering );
-				substitute( entering, *row );
-				m_rows[ entering ] = row;
-				if( pivots )
-					pivots->push_back( { leaving, entering } );
+				// The list only records that the tableau may still be
+				// infeasible; getDualLeavingRow picks the row to pivot on.
+				m_infeasible_rows.clear();
+				it = getDualLeavingRow();
+				if( it == m_rows.end() )
+					break;
 			}
+			else
+			{
+				Symbol marked( m_infeasible_rows.back() );
+				m_infeasible_rows.pop_back();
+				it = m_rows.find( marked );
+				if( it != m_rows.end() && ( it->second->constant() >= 0.0 ||
+					nearZero( it->second->constant() ) ) )
+					it = m_rows.end();
+				if( it == m_rows.end() )
+					continue;
+			}
+			Symbol leaving( it->first );
+			Symbol entering( getDualEnteringSymbol( *it->second, bland ) );
+			if( entering.type() == Symbol::Invalid )
+				return false;
+			// pivot the entering symbol into the basis
+			Row* row = it->second;
+			m_rows.erase( it );
+			row->solveFor( leaving, entering );
+			substitute( entering, *row );
+			m_rows[ entering ] = row;
+			if( pivots )
+				pivots->push_back( { leaving, entering } );
+			++taken;
 		}
 		return true;
+	}
+
+	/* Compute the leaving row for a dual pivot under Bland's rule.
+
+	This returns an iterator to the infeasible row whose basic symbol has
+	the largest id, the leaving half of the rule for a descending symbol
+	order. The row map is ordered by symbol id, so the last match is the
+	largest. The end() iterator is returned when the tableau is feasible.
+
+	*/
+	RowMap::iterator getDualLeavingRow()
+	{
+		auto it = m_rows.end();
+		while( it != m_rows.begin() )
+		{
+			--it;
+			if( it->first.type() != Symbol::External &&
+				it->second->constant() < 0.0 &&
+				!nearZero( it->second->constant() ) )
+				return it;
+		}
+		return m_rows.end();
 	}
 
 	/* Compute the entering variable for a pivot operation.
@@ -806,10 +854,12 @@ private:
 	coefficient and yields the minimum ratio for its respective symbol
 	in the objective function. The provided row *must* be infeasible.
 	If no symbol is found which meats the criteria, an invalid symbol
-	is returned.
+	is returned. Where several symbols tie, the first is taken, or the
+	last when `bland` is set, which pairs with getDualLeavingRow to make
+	Bland's rule for a descending symbol order.
 
 	*/
-	Symbol getDualEnteringSymbol( const Row& row ) const
+	Symbol getDualEnteringSymbol( const Row& row, bool bland ) const
 	{
 		Symbol entering;
 		double ratio = std::numeric_limits<double>::max();
@@ -819,7 +869,7 @@ private:
 			{
 				double coeff = m_objective->coefficientFor( cellPair.first );
 				double r = coeff / cellPair.second;
-				if( r < ratio )
+				if( bland ? r <= ratio : r < ratio )
 				{
 					ratio = r;
 					entering = cellPair.first;
