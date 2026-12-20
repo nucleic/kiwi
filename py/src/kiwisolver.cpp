@@ -145,6 +145,17 @@ bool add_objects( PyObject* mod )
 int
 kiwi_modexec( PyObject *mod )
 {
+#if !defined( PYPY_VERSION ) && !defined( GRAALVM_PYTHON )
+    // The type objects and the exception classes are kept in
+    // process-global statics, which a second interpreter would
+    // overwrite, leaving the first one with dangling pointers.
+    if( PyInterpreterState_Get() != PyInterpreterState_Main() )
+    {
+        PyErr_SetString( PyExc_ImportError,
+            "kiwisolver._cext does not support loading in subinterpreters" );
+        return -1;
+    }
+#endif
     if( !ready_types() )
     {
         return -1;
