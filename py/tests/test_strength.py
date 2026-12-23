@@ -25,3 +25,10 @@ def test_creating_strength() -> None:
 
     with pytest.raises(TypeError):
         strength.create("", "", "")  # type: ignore
+
+
+def test_creating_strength_from_nan() -> None:
+    """Test that a NaN weight does not create the required strength."""
+    nan = float("nan")
+    assert strength.create(1, 0, 0, nan) == 0
+    assert strength.create(nan, 0, 0) == 0
