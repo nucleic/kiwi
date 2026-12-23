@@ -7,6 +7,7 @@
 |----------------------------------------------------------------------------*/
 #pragma once
 #include <cppy/cppy.h>
+#include <cmath>
 #include <map>
 #include <mutex>
 #include <string>
@@ -92,6 +93,11 @@ convert_to_strength( PyObject* value, double& out )
     }
     if( !convert_to_double( value, out ) )
         return false;
+    if( std::isnan( out ) )
+    {
+        PyErr_SetString( PyExc_ValueError, "strength cannot be NaN" );
+        return false;
+    }
     return true;
 }
 

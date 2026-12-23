@@ -81,7 +81,17 @@ strength_create( strength* self, PyObject* args )
 		return 0;
 	if( pyw && !convert_to_double( pyw, w ) )
 		return 0;
-	return PyFloat_FromDouble( kiwi::strength::create( a, b, c, w ) );
+	double value;
+	try
+	{
+		value = kiwi::strength::create( a, b, c, w );
+	}
+	catch( const kiwi::BadStrength& )
+	{
+		PyErr_SetString( PyExc_ValueError, "strength cannot be NaN" );
+		return 0;
+	}
+	return PyFloat_FromDouble( value );
 }
 
 
