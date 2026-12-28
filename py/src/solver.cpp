@@ -49,22 +49,24 @@ Solver_addConstraint( Solver* self, PyObject* other )
 	if( !Constraint::TypeCheck( other ) )
 		return cppy::type_error( other, "Constraint" );
 	Constraint* cn = reinterpret_cast<Constraint*>( other );
+	PyObject* error = 0;
+	ACQUIRE_GLOBAL_LOCK();
 	try
 	{
-		ACQUIRE_GLOBAL_LOCK();
 		self->solver.addConstraint( cn->constraint );
-		RELEASE_GLOBAL_LOCK();
 	}
 	catch( const kiwi::DuplicateConstraint& )
 	{
-		RELEASE_GLOBAL_LOCK();
-		PyErr_SetObject( DuplicateConstraint, other );
-		return 0;
+		error = DuplicateConstraint;
 	}
 	catch( const kiwi::UnsatisfiableConstraint& )
 	{
-		RELEASE_GLOBAL_LOCK();
-		PyErr_SetObject( UnsatisfiableConstraint, other );
+		error = UnsatisfiableConstraint;
+	}
+	RELEASE_GLOBAL_LOCK();
+	if( error )
+	{
+		PyErr_SetObject( error, other );
 		return 0;
 	}
 	Py_RETURN_NONE;
@@ -77,16 +79,20 @@ Solver_removeConstraint( Solver* self, PyObject* other )
 	if( !Constraint::TypeCheck( other ) )
 		return cppy::type_error( other, "Constraint" );
 	Constraint* cn = reinterpret_cast<Constraint*>( other );
+	PyObject* error = 0;
+	ACQUIRE_GLOBAL_LOCK();
 	try
 	{
-		ACQUIRE_GLOBAL_LOCK();
 		self->solver.removeConstraint( cn->constraint );
-		RELEASE_GLOBAL_LOCK();
 	}
 	catch( const kiwi::UnknownConstraint& )
 	{
-		RELEASE_GLOBAL_LOCK();
-		PyErr_SetObject( UnknownConstraint, other );
+		error = UnknownConstraint;
+	}
+	RELEASE_GLOBAL_LOCK();
+	if( error )
+	{
+		PyErr_SetObject( error, other );
 		return 0;
 	}
 	Py_RETURN_NONE;
@@ -121,22 +127,31 @@ Solver_addEditVariable( Solver* self, PyObject* args )
 	if( !convert_to_strength( pystrength, strength ) )
 		return 0;
 	Variable* var = reinterpret_cast<Variable*>( pyvar );
+	PyObject* error = 0;
+	const char* message = 0;
+	ACQUIRE_GLOBAL_LOCK();
 	try
 	{
-		ACQUIRE_GLOBAL_LOCK();
 		self->solver.addEditVariable( var->variable, strength );
-		RELEASE_GLOBAL_LOCK();
 	}
 	catch( const kiwi::DuplicateEditVariable& )
 	{
-		RELEASE_GLOBAL_LOCK();
-		PyErr_SetObject( DuplicateEditVariable, pyvar );
-		return 0;
+		error = DuplicateEditVariable;
 	}
 	catch( const kiwi::BadRequiredStrength& e )
 	{
-		RELEASE_GLOBAL_LOCK();
-		PyErr_SetString( BadRequiredStrength, e.what() );
+		error = BadRequiredStrength;
+		message = e.what();  // a literal, so it outlives the exception
+	}
+	RELEASE_GLOBAL_LOCK();
+	if( message )
+	{
+		PyErr_SetString( error, message );
+		return 0;
+	}
+	if( error )
+	{
+		PyErr_SetObject( error, pyvar );
 		return 0;
 	}
 	Py_RETURN_NONE;
@@ -149,16 +164,20 @@ Solver_removeEditVariable( Solver* self, PyObject* other )
 	if( !Variable::TypeCheck( other ) )
 		return cppy::type_error( other, "Variable" );
 	Variable* var = reinterpret_cast<Variable*>( other );
+	PyObject* error = 0;
+	ACQUIRE_GLOBAL_LOCK();
 	try
 	{
-		ACQUIRE_GLOBAL_LOCK();
 		self->solver.removeEditVariable( var->variable );
-		RELEASE_GLOBAL_LOCK();
 	}
 	catch( const kiwi::UnknownEditVariable& )
 	{
-		RELEASE_GLOBAL_LOCK();
-		PyErr_SetObject( UnknownEditVariable, other );
+		error = UnknownEditVariable;
+	}
+	RELEASE_GLOBAL_LOCK();
+	if( error )
+	{
+		PyErr_SetObject( error, other );
 		return 0;
 	}
 	Py_RETURN_NONE;
@@ -191,16 +210,20 @@ Solver_suggestValue( Solver* self, PyObject* args )
 	if( !convert_to_double( pyvalue, value ) )
 		return 0;
 	Variable* var = reinterpret_cast<Variable*>( pyvar );
+	PyObject* error = 0;
+	ACQUIRE_GLOBAL_LOCK();
 	try
 	{
-		ACQUIRE_GLOBAL_LOCK();
 		self->solver.suggestValue( var->variable, value );
-		RELEASE_GLOBAL_LOCK();
 	}
 	catch( const kiwi::UnknownEditVariable& )
 	{
-		RELEASE_GLOBAL_LOCK();
-		PyErr_SetObject( UnknownEditVariable, pyvar );
+		error = UnknownEditVariable;
+	}
+	RELEASE_GLOBAL_LOCK();
+	if( error )
+	{
+		PyErr_SetObject( error, pyvar );
 		return 0;
 	}
 	Py_RETURN_NONE;
@@ -220,22 +243,31 @@ Solver_addStay( Solver* self, PyObject* args )
 	if( !convert_to_strength( pystrength, strength ) )
 		return 0;
 	Variable* var = reinterpret_cast<Variable*>( pyvar );
+	PyObject* error = 0;
+	const char* message = 0;
+	ACQUIRE_GLOBAL_LOCK();
 	try
 	{
-		ACQUIRE_GLOBAL_LOCK();
 		self->solver.addStay( var->variable, strength );
-		RELEASE_GLOBAL_LOCK();
 	}
 	catch( const kiwi::DuplicateStay& )
 	{
-		RELEASE_GLOBAL_LOCK();
-		PyErr_SetObject( DuplicateStay, pyvar );
-		return 0;
+		error = DuplicateStay;
 	}
 	catch( const kiwi::BadRequiredStrength& e )
 	{
-		RELEASE_GLOBAL_LOCK();
-		PyErr_SetString( BadRequiredStrength, e.what() );
+		error = BadRequiredStrength;
+		message = e.what();  // a literal, so it outlives the exception
+	}
+	RELEASE_GLOBAL_LOCK();
+	if( message )
+	{
+		PyErr_SetString( error, message );
+		return 0;
+	}
+	if( error )
+	{
+		PyErr_SetObject( error, pyvar );
 		return 0;
 	}
 	Py_RETURN_NONE;
@@ -248,16 +280,20 @@ Solver_removeStay( Solver* self, PyObject* other )
 	if( !Variable::TypeCheck( other ) )
 		return cppy::type_error( other, "Variable" );
 	Variable* var = reinterpret_cast<Variable*>( other );
+	PyObject* error = 0;
+	ACQUIRE_GLOBAL_LOCK();
 	try
 	{
-		ACQUIRE_GLOBAL_LOCK();
 		self->solver.removeStay( var->variable );
-		RELEASE_GLOBAL_LOCK();
 	}
 	catch( const kiwi::UnknownStay& )
 	{
-		RELEASE_GLOBAL_LOCK();
-		PyErr_SetObject( UnknownStay, other );
+		error = UnknownStay;
+	}
+	RELEASE_GLOBAL_LOCK();
+	if( error )
+	{
+		PyErr_SetObject( error, other );
 		return 0;
 	}
 	Py_RETURN_NONE;
