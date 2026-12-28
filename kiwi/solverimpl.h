@@ -66,13 +66,6 @@ class SolverImpl
 
 	using StayMap = MapType<Variable, StayInfo>;
 
-	struct DualOptimizeGuard
-	{
-		DualOptimizeGuard( SolverImpl& impl ) : m_impl( impl ) {}
-		~DualOptimizeGuard() { m_impl.dualOptimize(); }
-		SolverImpl& m_impl;
-	};
-
 public:
 
 	SolverImpl() : m_objective( new Row() ), m_id_tick( 1 ) {}
@@ -286,6 +279,9 @@ public:
 	UnknownEditVariable
 		The given edit variable has not been added to the solver.
 
+	InternalSolverError
+		The system cannot be made feasible for the suggested value.
+
 	*/
 	void suggestValue( const Variable& variable, double value )
 	{
@@ -294,38 +290,8 @@ public:
 			throw UnknownEditVariable( variable );
 
 		resetStays();
-		DualOptimizeGuard guard( *this );
-		EditInfo& info = it->second;
-		double delta = value - info.constant;
-		info.constant = value;
-
-		// Check first if the positive error variable is basic.
-		auto row_it = m_rows.find( info.tag.marker );
-		if( row_it != m_rows.end() )
-		{
-			if( row_it->second->add( -delta ) < 0.0 )
-				m_infeasible_rows.push_back( row_it->first );
-			return;
-		}
-
-		// Check next if the negative error variable is basic.
-		row_it = m_rows.find( info.tag.other );
-		if( row_it != m_rows.end() )
-		{
-			if( row_it->second->add( delta ) < 0.0 )
-				m_infeasible_rows.push_back( row_it->first );
-			return;
-		}
-
-		// Otherwise update each row where the error variables exist.
-		for (const auto & rowPair : m_rows)
-		{
-			double coeff = rowPair.second->coefficientFor( info.tag.marker );
-			if( coeff != 0.0 &&
-				rowPair.second->add( delta * coeff ) < 0.0 &&
-				rowPair.first.type() != Symbol::External )
-				m_infeasible_rows.push_back( rowPair.first );
-		}
+		moveEditRows( it->second, value );
+		dualOptimize();
 	}
 
 	/* Add a stay to the solver.
@@ -725,6 +691,48 @@ private:
 			row->solveFor( leaving, entering );
 			substitute( entering, *row );
 			m_rows[ entering ] = row;
+		}
+	}
+
+	/* Move the rows of an edit variable to a suggested value.
+
+	The constant of the edit is updated and the change carried into
+	every row which holds one of its error symbols. Any restricted row
+	which this makes infeasible is recorded, so that the dual simplex
+	can restore feasibility afterwards.
+
+	*/
+	void moveEditRows( EditInfo& info, double value )
+	{
+		double delta = value - info.constant;
+		info.constant = value;
+
+		// Check first if the positive error variable is basic.
+		auto row_it = m_rows.find( info.tag.marker );
+		if( row_it != m_rows.end() )
+		{
+			if( row_it->second->add( -delta ) < 0.0 )
+				m_infeasible_rows.push_back( row_it->first );
+			return;
+		}
+
+		// Check next if the negative error variable is basic.
+		row_it = m_rows.find( info.tag.other );
+		if( row_it != m_rows.end() )
+		{
+			if( row_it->second->add( delta ) < 0.0 )
+				m_infeasible_rows.push_back( row_it->first );
+			return;
+		}
+
+		// Otherwise update each row where the error variables exist.
+		for (const auto & rowPair : m_rows)
+		{
+			double coeff = rowPair.second->coefficientFor( info.tag.marker );
+			if( coeff != 0.0 &&
+				rowPair.second->add( delta * coeff ) < 0.0 &&
+				rowPair.first.type() != Symbol::External )
+				m_infeasible_rows.push_back( rowPair.first );
 		}
 	}
 

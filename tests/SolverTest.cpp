@@ -504,3 +504,47 @@ TEST(SolverTest, OverruledInequality) {
     EXPECT_NEAR(y.value(), 0, 1e-6);
     EXPECT_TRUE(wanted.violated());
 }
+
+// Test that a suggested value the dual simplex cannot accommodate reaches the caller. The throw
+// used to leave the destructor of a scope guard, where it was a noexcept violation and took the
+// process down instead.
+TEST(SolverTest, UnreachableSuggestedValueIsReported) {
+    Solver s;
+    Variable v0("v0");
+    Variable v1("v1");
+    Variable v2("v2");
+
+    // Coefficients spanning ten orders of magnitude leave a basic slack holding an empty row with
+    // a constant a few parts in a million below zero, which the dual simplex cannot pivot away.
+    Constraint first = -0.0069300000000000004 * v1 + 9930000.0 * v1 - 198.0 <= 0.0;
+    s.addConstraint(first);
+    s.updateVariables();
+    s.addEditVariable(v2, strength::strong);
+    s.updateVariables();
+    s.addConstraint(-0.84499999999999997 * v2 - 0.0063100000000000005 * v2 - 0.0717 >= 0.0);
+    s.updateVariables();
+    s.addConstraint((-0.54600000000000004 * v2 - 0.0042200000000000007 * v1 + 10200000.0 >= 0.0) |
+                    strength::medium);
+    s.updateVariables();
+    s.addConstraint((90500000.0 * v2 - 0.051799999999999999 * v0 + 73.0 >= 0.0) | strength::strong);
+    s.updateVariables();
+    s.addStay(v0, strength::weak);
+    s.updateVariables();
+    s.addEditVariable(v0, strength::strong);
+    s.updateVariables();
+    Constraint last = (-427000.0 * v0 + 867.0 * v0 + 46500000.0 == 0.0) | strength::medium;
+    s.addConstraint(last);
+    s.updateVariables();
+    s.removeConstraint(first);
+    s.updateVariables();
+    s.removeConstraint(last);
+    s.updateVariables();
+
+    // Whether this system reaches the failure at all depends on how the platform rounds, so both
+    // outcomes are correct here. Neither of them may end the process.
+    try {
+        s.suggestValue(v2, -9400000000.0);
+    } catch (const InternalSolverError&) {
+    }
+    SUCCEED();
+}
