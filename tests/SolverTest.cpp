@@ -395,6 +395,36 @@ TEST(SolverTest, UnsatisfiableInequalityLeavesSolverUnchanged) {
     EXPECT_NEAR(y.value(), 0, 1e-6);
 }
 
+// Test that an unsatisfiable required equality leaves the solver as it was. No variable in its
+// row can carry it, so the row is added with an artificial variable, and phase one pivots the
+// tableau before finding that the row cannot be satisfied.
+TEST(SolverTest, UnsatisfiableEqualityLeavesSolverUnchanged) {
+    Solver s;
+    Variable x("x");
+    Variable y("y");
+
+    s.addConstraint((x == 0) | strength::weak);
+    s.addConstraint((y == 0) | strength::medium);
+    s.addConstraint(x + y >= 10);
+    s.updateVariables();
+    EXPECT_NEAR(x.value(), 10, 1e-6);
+    EXPECT_NEAR(y.value(), 0, 1e-6);
+
+    Constraint fixedSum = x + y == 4;
+    EXPECT_THROW(s.addConstraint(fixedSum), UnsatisfiableConstraint);
+    EXPECT_FALSE(s.hasConstraint(fixedSum));
+    s.updateVariables();
+    EXPECT_NEAR(x.value(), 10, 1e-6);
+    EXPECT_NEAR(y.value(), 0, 1e-6);
+
+    // The solver remains usable: an edit of x is still carried by the tableau
+    s.addEditVariable(x, strength::strong);
+    s.suggestValue(x, 20);
+    s.updateVariables();
+    EXPECT_NEAR(x.value(), 20, 1e-6);
+    EXPECT_NEAR(y.value(), 0, 1e-6);
+}
+
 // Solve a large, highly degenerate system and check it: lines drawn almost on top of one another,
 // each vertex held in place by a weak equality and required to move outward only, and each line
 // to lie a gap beyond the line below it at `gapStrength`, read at the vertices of both lines. Odd

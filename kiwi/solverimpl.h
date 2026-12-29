@@ -610,33 +610,15 @@ private:
 		if( dualOptimize( &pivots ) )
 			return true;
 
-		// Undo the pivots in reverse order, which restores every row
-		// and the objective, then drop the row and any trace of its
-		// marker which rounding may have left in the other rows.
-		for( auto it = pivots.rbegin(); it != pivots.rend(); ++it )
-		{
-			auto row_it = m_rows.find( it->entering );
-			std::unique_ptr<Row> rowptr( row_it->second );
-			m_rows.erase( row_it );
-			if( rowptr->coefficientFor( it->leaving ) == 0.0 )
-				throw InternalSolverError( "failed to undo a dual pivot" );
-			rowptr->solveFor( it->entering, it->leaving );
-			substitute( it->leaving, *rowptr );
-			m_rows[ it->leaving ] = rowptr.release();
-		}
-		m_infeasible_rows.clear();
-		auto row_it = m_rows.find( marker );
-		delete row_it->second;
-		m_rows.erase( row_it );
-		for( auto& rowPair : m_rows )
-			rowPair.second->remove( marker );
-		m_objective->remove( marker );
+		undoPivotsAndDropRow( pivots, marker );
 		return false;
 	}
 
  	/* Add the row to the tableau using an artificial variable.
 
-	This will return false if the constraint cannot be satisfied.
+	This will return false if the constraint cannot be satisfied, in
+	which case the phase one pivots are undone and the row is dropped,
+	leaving the tableau as it was before the call.
 
  	*/
  	bool addWithArtificialVariable( const Row& row )
@@ -647,10 +629,21 @@ private:
 		m_artificial.reset( new Row( row ) );
 
 		// Optimize the artificial objective. This is successful
-		// only if the artificial objective is optimized to zero.
-		optimize( *m_artificial );
+		// only if the artificial objective is optimized to zero. The
+		// pivots are recorded so that they can be undone if it is not.
+		std::vector<Pivot> pivots;
+		optimize( *m_artificial, &pivots );
 		bool success = nearZero( m_artificial->constant() );
 		m_artificial.reset();
+
+		// Phase one has pivoted the tableau and substituted the row
+		// into it, so both must be undone before the constraint is
+		// reported as unsatisfiable.
+		if( !success )
+		{
+			undoPivotsAndDropRow( pivots, art );
+			return false;
+		}
 
 		// If the artificial variable is not basic, pivot the row so that
 		// it becomes basic. If the row is constant, exit early.
@@ -677,6 +670,42 @@ private:
 		return success;
  	}
 
+	/* Undo the given pivots and drop the row of the given symbol.
+
+	The pivots are undone in reverse order, which restores every row
+	and the objective to what it was before the first of them. The row
+	of the given symbol is then dropped, along with any trace of the
+	symbol which rounding may have left in the other rows, leaving the
+	tableau as it was before that row was added.
+
+	Throws
+	------
+	InternalSolverError
+		A pivot cannot be undone.
+
+	*/
+	void undoPivotsAndDropRow( const std::vector<Pivot>& pivots, const Symbol& symbol )
+	{
+		for( auto it = pivots.rbegin(); it != pivots.rend(); ++it )
+		{
+			auto row_it = m_rows.find( it->entering );
+			std::unique_ptr<Row> rowptr( row_it->second );
+			m_rows.erase( row_it );
+			if( rowptr->coefficientFor( it->leaving ) == 0.0 )
+				throw InternalSolverError( "failed to undo a pivot" );
+			rowptr->solveFor( it->entering, it->leaving );
+			substitute( it->leaving, *rowptr );
+			m_rows[ it->leaving ] = rowptr.release();
+		}
+		m_infeasible_rows.clear();
+		auto row_it = m_rows.find( symbol );
+		delete row_it->second;
+		m_rows.erase( row_it );
+		for( auto& rowPair : m_rows )
+			rowPair.second->remove( symbol );
+		m_objective->remove( symbol );
+	}
+
 	/* Substitute the parametric symbol with the given row.
 
 	This method will substitute all instances of the parametric symbol
@@ -700,7 +729,8 @@ private:
 	/* Optimize the system for the given objective function.
 
 	This method performs iterations of Phase 2 of the simplex method
-	until the objective function reaches a minimum.
+	until the objective function reaches a minimum, recording each
+	pivot in the given vector if one is provided.
 
 	Throws
 	------
@@ -708,7 +738,7 @@ private:
 		The value of the objective function is unbounded.
 
 	*/
-	void optimize( const Row& objective )
+	void optimize( const Row& objective, std::vector<Pivot>* pivots = nullptr )
 	{
 		while( true )
 		{
@@ -725,6 +755,8 @@ private:
 			row->solveFor( leaving, entering );
 			substitute( entering, *row );
 			m_rows[ entering ] = row;
+			if( pivots )
+				pivots->push_back( { leaving, entering } );
 		}
 	}
 
