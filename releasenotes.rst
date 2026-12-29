@@ -11,6 +11,9 @@ Wrappers 1.6.0 | Solver 1.6.0 | unreleased
   DuplicateStay and UnknownStay errors PR #251
 - start an edit variable at its variable's current value instead of zero PR #251
 - add Variable.setValue to the Python wrappers PR #251
+- raise kiwi::BadStrength (ValueError in the Python wrappers) when a NaN is
+  used as a strength component, weight or strength, rather than silently
+  turning it into the required strength PR #259
 
 Wrappers 1.5.1 | Solver 1.5.1 | 28/08/2026
 ------------------------------------------

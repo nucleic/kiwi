@@ -7,7 +7,7 @@
 # --------------------------------------------------------------------------------------
 import pytest
 
-from kiwisolver import strength
+from kiwisolver import Constraint, Variable, strength
 
 
 def test_accessing_predefined_strength() -> None:
@@ -25,3 +25,14 @@ def test_creating_strength() -> None:
 
     with pytest.raises(TypeError):
         strength.create("", "", "")  # type: ignore
+
+
+def test_creating_strength_from_nan() -> None:
+    """Test that a NaN cannot be turned into a strength."""
+    nan = float("nan")
+    with pytest.raises(ValueError):
+        strength.create(1, 0, 0, nan)
+    with pytest.raises(ValueError):
+        strength.create(nan, 0, 0)
+    with pytest.raises(ValueError):
+        Constraint(Variable("foo") + 1, "==", nan)
