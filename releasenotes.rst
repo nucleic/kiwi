@@ -11,6 +11,8 @@ Wrappers 1.6.0 | Solver 1.6.0 | unreleased
   DuplicateStay and UnknownStay errors PR #251
 - start an edit variable at its variable's current value instead of zero PR #251
 - add Variable.setValue to the Python wrappers PR #251
+- stop a constraint removal from failing with "The objective is unbounded."
+  on the rounding residue it leaves on an external column PR #261
 
 Wrappers 1.5.1 | Solver 1.5.1 | 28/08/2026
 ------------------------------------------

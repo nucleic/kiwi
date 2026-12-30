@@ -710,14 +710,29 @@ private:
 	*/
 	void optimize( const Row& objective )
 	{
+		std::vector<Symbol> spent;
 		while( true )
 		{
-			Symbol entering( getEnteringSymbol( objective ) );
+			Symbol entering( getEnteringSymbol( objective, spent ) );
 			if( entering.type() == Symbol::Invalid )
 				return;
 			auto it = getLeavingRow( entering );
 			if( it == m_rows.end() )
+			{
+				// An external variable is unrestricted, so no row holds it to a
+				// bound and its column can be left with no leaving row. The
+				// objective is a non-negative combination of error variables
+				// and cannot run below zero, so such a column carries no
+				// improving direction: what sits on it is the residue an
+				// earlier substitution rounded off. Pass over it rather than
+				// call the objective unbounded.
+				if( entering.type() == Symbol::External )
+				{
+					spent.push_back( entering );
+					continue;
+				}
 				throw InternalSolverError( "The objective is unbounded." );
+			}
 			// pivot the entering symbol into the basis
 			Symbol leaving( it->first );
 			Row* row = it->second;
@@ -725,6 +740,7 @@ private:
 			row->solveFor( leaving, entering );
 			substitute( entering, *row );
 			m_rows[ entering ] = row;
+			spent.clear();
 		}
 	}
 
@@ -785,16 +801,18 @@ private:
 	/* Compute the entering variable for a pivot operation.
 
 	This method will return first symbol in the objective function which
-	is non-dummy and has a coefficient less than zero. If no symbol meets
-	the criteria, it means the objective function is at a minimum, and an
-	invalid symbol is returned.
+	is non-dummy, has a coefficient less than zero, and is not one of the
+	spent symbols the caller has already failed to find a leaving row for.
+	If no symbol meets the criteria, it means the objective function is at
+	a minimum, and an invalid symbol is returned.
 
 	*/
-	Symbol getEnteringSymbol( const Row& objective ) const
+	Symbol getEnteringSymbol( const Row& objective, const std::vector<Symbol>& spent ) const
 	{
 		for (const auto &cellPair : objective.cells())
 		{
-			if( cellPair.first.type() != Symbol::Dummy && cellPair.second < 0.0 )
+			if( cellPair.first.type() != Symbol::Dummy && cellPair.second < 0.0 &&
+				std::find( spent.begin(), spent.end(), cellPair.first ) == spent.end() )
 				return cellPair.first;
 		}
 		return Symbol();
@@ -849,8 +867,9 @@ private:
 
 	This method will return an iterator to the row in the row map
 	which holds the exit symbol. If no appropriate exit symbol is
-	found, the end() iterator will be returned. This indicates that
-	the objective function is unbounded.
+	found, the end() iterator will be returned. For a restricted
+	entering symbol that indicates an unbounded objective function;
+	an external one is held to no bound by any row to begin with.
 
 	*/
 	RowMap::iterator getLeavingRow( const Symbol& entering )

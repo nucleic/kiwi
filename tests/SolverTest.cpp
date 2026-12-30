@@ -504,3 +504,70 @@ TEST(SolverTest, OverruledInequality) {
     EXPECT_NEAR(y.value(), 0, 1e-6);
     EXPECT_TRUE(wanted.violated());
 }
+
+// Test that taking the last constraints back out leaves the objective at a minimum rather
+// than looking unbounded. Undoing a constraint subtracts the current row of its error marker
+// from the objective, and with strong and required coefficients in play the two sides of that
+// subtraction do not cancel exactly, which leaves a residue of about 1e-8 on the external
+// columns. Once the rows that bounded those columns are gone, the residue was taken for a
+// column worth pivoting on and the removal failed with an unbounded objective.
+TEST(SolverTest, RemovingConstraintsLeavesNoUnboundedObjective) {
+    Solver s;
+    Variable a("a");
+    Variable b("b");
+    Variable c("c");
+    Variable d("d");
+    Variable e("e");
+
+    // Constraint::reduce orders the terms of an expression by the addresses of the variables
+    // in them, so hand the symbols out up front to keep the arithmetic below the same from
+    // one run to the next
+    for (Variable *v : {&a, &b, &c, &d, &e}) {
+        s.addEditVariable(*v, strength::weak);
+        s.removeEditVariable(*v);
+    }
+
+    Constraint c0 = (4 * e - 5 * a + d - 2 == 0) | strength::medium;
+    Constraint c1 = (-5 * c + 8 == 0) | strength::medium;
+    Constraint c2 = (2 * c + 5 * e + 6 == 0) | strength::strong;
+    Constraint c3 = (-4 * c + 3 * e + 9 <= 0) | strength::medium;
+    Constraint c4 = (-4 * d + 9 >= 0) | strength::strong;
+    Constraint c5 = (-b - 2 * e - 7 <= 0) | strength::strong;
+    Constraint c6 = (-c + 3 * d + 3 * e + 3 == 0) | strength::strong;
+    Constraint c7 = (-4 * e + 8 * b - 6 >= 0);
+    Constraint c8 = (d + 3 * b + 4 * a + 9 >= 0);
+    Constraint c9 = (2 * b + a + 4 == 0);
+
+    s.addConstraint(c0);
+    s.addConstraint(c1);
+    s.addConstraint(c2);
+    s.addConstraint(c3);
+    s.addConstraint(c4);
+    s.addStay(c, strength::medium);
+    s.addConstraint(c5);
+    s.addStay(d, strength::medium);
+    s.addEditVariable(d, strength::weak);
+    s.suggestValue(d, -15);
+    s.addConstraint(c6);
+    s.addConstraint(c7);
+    s.addConstraint(c8);
+    s.addConstraint(c9);
+
+    s.removeEditVariable(d);
+    s.removeStay(c);
+    s.removeStay(d);
+    s.removeConstraint(c0);
+    s.removeConstraint(c1);
+    s.removeConstraint(c2);
+    s.removeConstraint(c4);
+    s.removeConstraint(c5);
+    // The objective is down to the residue of the removals by this point
+    EXPECT_NO_THROW(s.removeConstraint(c9));
+
+    // What is left still solves, and the required rows still hold
+    s.removeConstraint(c3);
+    s.removeConstraint(c6);
+    s.updateVariables();
+    EXPECT_GE(c7.expression().value(), -1e-6);
+    EXPECT_GE(c8.expression().value(), -1e-6);
+}
