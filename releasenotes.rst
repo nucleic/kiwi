@@ -11,6 +11,8 @@ Wrappers 1.6.0 | Solver 1.6.0 | unreleased
   DuplicateStay and UnknownStay errors PR #251
 - start an edit variable at its variable's current value instead of zero PR #251
 - add Variable.setValue to the Python wrappers PR #251
+- report a suggested value the dual simplex cannot accommodate to the caller
+  instead of aborting the process from a destructor PR #260
 
 Wrappers 1.5.1 | Solver 1.5.1 | 28/08/2026
 ------------------------------------------
