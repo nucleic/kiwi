@@ -7,6 +7,7 @@
 |----------------------------------------------------------------------------*/
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -92,6 +93,42 @@ TEST(SolverTest, SuggestingValuesForEditVariables) {
     s.suggestValue(v2, 0);
     s.updateVariables();
     EXPECT_LE(v2.value(), -1);
+}
+
+// Test that a non-finite suggested value is rejected without corrupting
+// the solver: a NaN or infinite delta folded into the row constants
+// cannot be undone by a later finite suggestion.
+TEST(SolverTest, SuggestingNonFiniteValues) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+
+    for (double bad : {nan, inf, -inf}) {
+        Solver s;
+        Variable v("foo");
+
+        s.addEditVariable(v, strength::strong);
+        s.suggestValue(v, 2);
+        s.updateVariables();
+        EXPECT_EQ(v.value(), 2);
+
+        EXPECT_THROW(s.suggestValue(v, bad), BadSuggestedValue);
+
+        // The rejected suggestion leaves the solver usable.
+        s.suggestValue(v, 7);
+        s.updateVariables();
+        EXPECT_EQ(v.value(), 7);
+    }
+
+    // A finite suggestion whose change from the previous one overflows
+    // to an infinite delta is rejected the same way.
+    Solver s;
+    Variable v("foo");
+    s.addEditVariable(v, strength::strong);
+    s.suggestValue(v, 1e308);
+    EXPECT_THROW(s.suggestValue(v, -1e308), BadSuggestedValue);
+    s.suggestValue(v, 1e307);
+    s.updateVariables();
+    EXPECT_NEAR(v.value(), 1e307, 1e292);
 }
 
 // Test managing constraints
