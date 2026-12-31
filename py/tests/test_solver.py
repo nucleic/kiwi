@@ -109,6 +109,29 @@ def test_suggesting_values_for_edit_variables() -> None:
     assert v2.value() <= -1
 
 
+@pytest.mark.parametrize("bad", (float("nan"), float("inf"), float("-inf")))
+def test_suggesting_non_finite_values(bad: float) -> None:
+    """A non-finite suggested value is rejected and does not corrupt the solver.
+
+    A NaN or infinite delta folded into the row constants cannot be undone
+    by a later finite suggestion, so it must be refused up front.
+    """
+    s = Solver()
+    v = Variable("foo")
+
+    s.addEditVariable(v, "strong")
+    s.suggestValue(v, 2)
+    s.updateVariables()
+    assert v.value() == 2
+
+    with pytest.raises(ValueError):
+        s.suggestValue(v, bad)
+
+    s.suggestValue(v, 7)
+    s.updateVariables()
+    assert v.value() == 7
+
+
 def test_edit_variable_starts_at_value() -> None:
     """Test that an edit variable holds its variable until a value is suggested."""
     s = Solver()

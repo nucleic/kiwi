@@ -211,6 +211,7 @@ Solver_suggestValue( Solver* self, PyObject* args )
 		return 0;
 	Variable* var = reinterpret_cast<Variable*>( pyvar );
 	PyObject* error = 0;
+	const char* message = 0;
 	ACQUIRE_GLOBAL_LOCK();
 	try
 	{
@@ -220,7 +221,16 @@ Solver_suggestValue( Solver* self, PyObject* args )
 	{
 		error = UnknownEditVariable;
 	}
+	catch( const kiwi::BadSuggestedValue& e )
+	{
+		message = e.what();  // a literal, so it outlives the exception
+	}
 	RELEASE_GLOBAL_LOCK();
+	if( message )
+	{
+		PyErr_SetString( PyExc_ValueError, message );
+		return 0;
+	}
 	if( error )
 	{
 		PyErr_SetObject( error, pyvar );

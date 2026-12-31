@@ -168,6 +168,20 @@ private:
     Variable m_variable;
 };
 
+class BadSuggestedValue : public std::exception
+{
+
+public:
+    BadSuggestedValue() {}
+
+    ~BadSuggestedValue() noexcept {}
+
+    const char *what() const noexcept
+    {
+        return "A suggested value must be finite.";
+    }
+};
+
 class BadRequiredStrength : public std::exception
 {
 

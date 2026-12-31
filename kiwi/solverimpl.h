@@ -7,6 +7,7 @@
 |----------------------------------------------------------------------------*/
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -286,6 +287,10 @@ public:
 	UnknownEditVariable
 		The given edit variable has not been added to the solver.
 
+	BadSuggestedValue
+		The suggested value, or the change from the previously suggested
+		value, is not finite.
+
 	*/
 	void suggestValue( const Variable& variable, double value )
 	{
@@ -293,10 +298,19 @@ public:
 		if( it == m_edits.end() )
 			throw UnknownEditVariable( variable );
 
-		resetStays();
-		DualOptimizeGuard guard( *this );
+		// A non-finite delta is folded into the row constants below and
+		// cannot be undone by a later finite suggestion: the rows stay
+		// NaN even after the edit variable is suggested a finite value
+		// again. Reject it before touching any solver state. The delta
+		// check also covers a non-finite starting value and a finite
+		// suggestion whose change from the previous one overflows.
 		EditInfo& info = it->second;
 		double delta = value - info.constant;
+		if( !std::isfinite( value ) || !std::isfinite( delta ) )
+			throw BadSuggestedValue();
+
+		resetStays();
+		DualOptimizeGuard guard( *this );
 		info.constant = value;
 
 		// Check first if the positive error variable is basic.
